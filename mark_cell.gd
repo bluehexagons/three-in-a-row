@@ -75,8 +75,7 @@ func _draw() -> void:
 	if mark.is_empty():
 		draw_string(number_font, Vector2(10, 20), str(square_number), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, number_color)
 		if not preview.is_empty() and (is_hovered() if pointer_preview else has_focus()):
-			var held := is_pressed()
-			_draw_mark(preview, Color(preview_color, 0.48 if held else 0.27), 1.0, false, 0.86 if held else 0.94)
+			_draw_preview()
 	else:
 		var bounce := sin(impression * TAU) * impression * 0.16
 		_draw_mark(mark, mark_color, reveal, true, 1.0 + bounce)
@@ -86,6 +85,20 @@ func _draw() -> void:
 			var dot := Vector2(size.x - 13, 13)
 			draw_circle(dot, 5.0, Color(mark_color, 0.24), false, 1.2, true)
 			draw_circle(dot, 2.4, mark_color, true, -1.0, true)
+
+
+func _draw_preview() -> void:
+	var draw_mode := get_draw_mode()
+	var held := draw_mode == DRAW_PRESSED
+	var face_style := &"normal"
+	if held:
+		face_style = &"pressed"
+	elif draw_mode == DRAW_HOVER:
+		face_style = &"hover"
+	var face := get_theme_stylebox(face_style) as StyleBoxFlat
+	# Blend into the flat tile once so overlapping strokes and caps keep a uniform tint.
+	var ink := face.bg_color.lerp(preview_color, 0.48 if held else 0.27)
+	_draw_mark(preview, ink, 1.0, false, 0.86 if held else 0.94)
 
 
 func _draw_ink_flecks() -> void:
