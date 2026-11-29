@@ -2,8 +2,8 @@ extends Control
 
 var grid: GridContainer
 var line_cells: Array[int] = []
-var ink := Color("20282c")
-var marker := Color("d5a82e")
+var ink := Color("18152c")
+var marker := Color("ffd36b")
 var progress := 0.0:
 	set(value):
 		progress = value
@@ -55,10 +55,14 @@ func _draw() -> void:
 	start -= direction * extension
 	finish += direction * extension
 	var animated_finish := start.lerp(finish, progress)
-	draw_line(start, animated_finish, ink, 8.0, true)
-	draw_line(start, animated_finish, marker, 5.0, true)
-	draw_circle(start, 4.0, marker, true, -1.0, true)
-	draw_circle(animated_finish, 4.0, marker, true, -1.0, true)
+	var normal := Vector2(-direction.y, direction.x)
+	var offset := normal * 2.0
+	draw_line(start + offset, animated_finish + offset, ink, 7.0, true)
+	draw_line(start, animated_finish, marker, 7.0, true)
+	if progress >= 1.0:
+		var tick := (normal + direction * 0.18) * 8.0
+		draw_line(start - tick, start + tick, ink, 2.5, true)
+		draw_line(finish - tick, finish + tick, ink, 2.5, true)
 
 
 func _cell_center(index: int) -> Vector2:

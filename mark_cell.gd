@@ -2,7 +2,7 @@ extends Button
 
 var mark := ""
 var mark_color := Color.WHITE
-var underprint := Color("20382f")
+var underprint := Color("18152c")
 var number_font: Font
 var number_color: Color
 var square_number: int
@@ -56,32 +56,43 @@ func _draw_mark(symbol: String, color: Color, progress: float, printed := false)
 		return
 	var center := size * 0.5
 	var cell_extent := minf(size.x, size.y)
-	var radius := cell_extent * (0.214 if symbol == "X" else 0.236)
-	var width := cell_extent * 0.087
+	var radius := cell_extent * (0.23 if symbol == "X" else 0.248)
+	var width := cell_extent * 0.084
 	if printed:
-		_draw_glyph(symbol, center + Vector2(2, 3), radius, width, Color(underprint, 0.18), progress)
+		var offset := Vector2(0.020, 0.024) * cell_extent
+		_draw_glyph(symbol, center + offset, radius, width, Color(underprint, 0.58), progress)
 	_draw_glyph(symbol, center, radius, width, color, progress)
 
 
 func _draw_glyph(symbol: String, center: Vector2, radius: float, width: float, color: Color, progress: float) -> void:
 	if symbol == "X":
-		var down := Vector2(radius, radius)
-		var up := Vector2(radius, -radius)
 		var first := minf(progress * 2.0, 1.0)
 		var second := clampf((progress - 0.42) / 0.58, 0.0, 1.0)
-		_stroke(center - down, center + down * (first * 2.0 - 1.0), width, color)
+		_draw_cross_stroke(center, radius, width, color, first, Vector2(1, 1))
 		if second > 0.0:
-			_stroke(center + up, center - up * (second * 2.0 - 1.0), width, color)
-	else:
-		var start := -PI / 2.0
-		var finish := start + TAU * progress
-		draw_arc(center, radius, start, finish, 64, color, width, true)
-		if progress < 1.0:
-			draw_circle(center + Vector2.from_angle(start) * radius, width * 0.5, color, true, -1.0, true)
-			draw_circle(center + Vector2.from_angle(finish) * radius, width * 0.5, color, true, -1.0, true)
+			_draw_cross_stroke(center, radius, width, color, second, Vector2(-1, 1))
+		return
+
+	# A slightly uneven ring gives the two marks the same drawn-by-hand finish.
+	var points := PackedVector2Array()
+	var start := -PI / 2.0
+	var steps := maxi(1, ceili(64 * progress))
+	for index in steps + 1:
+		var angle := start + TAU * progress * float(index) / steps
+		var wobble := 1.0 + sin(angle * 3.0 + 0.46) * 0.045
+		var point := Vector2.from_angle(angle) * radius * wobble * Vector2(1.04, 0.94)
+		points.append(center + point.rotated(-0.21))
+	draw_polyline(points, color, width, true)
 
 
-func _stroke(start: Vector2, finish: Vector2, width: float, color: Color) -> void:
-	draw_line(start, finish, color, width, true)
-	draw_circle(start, width * 0.5, color, true, -1.0, true)
-	draw_circle(finish, width * 0.5, color, true, -1.0, true)
+func _draw_cross_stroke(
+	center: Vector2, radius: float, width: float, color: Color, progress: float, direction: Vector2
+) -> void:
+	var points := PackedVector2Array()
+	var start := Vector2(-0.98, -1.0)
+	var finish := Vector2(0.96, 0.98)
+	for index in 13:
+		var amount := progress * float(index) / 12.0
+		var point := start.bezier_interpolate(Vector2(-0.31, -0.42), Vector2(0.37, 0.45), finish, amount)
+		points.append(center + point * direction * radius)
+	draw_polyline(points, color, width, true)

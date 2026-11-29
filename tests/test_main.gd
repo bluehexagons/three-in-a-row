@@ -48,7 +48,7 @@ func _init() -> void:
 	)
 	assert_equal(
 		game.about_close_button.get_theme_color("font_focus_color"),
-		game.TEXT,
+		game.ACCENT_TEXT,
 		"focused accent buttons retain contrasting text"
 	)
 	game._set_dark_mode(original_dark_mode, false)

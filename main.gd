@@ -22,6 +22,7 @@ var SHADOW: Color
 var CONTROL_HOVER: Color
 var CONTROL_PRESSED: Color
 var ACCENT_HOVER: Color
+var FRAME_EDGE: Color
 var FRAME_TEXT: Color
 var FRAME_MUTED: Color
 var FRAME_X: Color
@@ -148,7 +149,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _build_ui() -> void:
 	backdrop = Backdrop.new()
-	backdrop.set_palette(PAPER, TEXT, X_COLOR, O_COLOR)
+	backdrop.set_palette(PAPER, TEXT, X_COLOR, O_COLOR, ACCENT)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
@@ -159,7 +160,10 @@ func _build_ui() -> void:
 	masthead.alignment = BoxContainer.ALIGNMENT_CENTER
 	masthead.add_theme_constant_override("separation", 8)
 	shell.add_child(masthead)
-	var title := _label("Three in a Row", 60, TEXT, 800)
+	var title := _label("Three in a Row", 66, X_COLOR, 800)
+	title.add_theme_color_override("font_shadow_color", Color(O_COLOR, 0.35))
+	title.add_theme_constant_override("shadow_offset_x", 2)
+	title.add_theme_constant_override("shadow_offset_y", 2)
 	title.clip_text = true
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	masthead.add_child(title)
@@ -168,7 +172,7 @@ func _build_ui() -> void:
 	theme_button = _button("DARK MODE", 13)
 	theme_button.custom_minimum_size = Vector2(94, 44)
 	theme_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	theme_button.add_theme_stylebox_override("pressed", _surface(ACCENT, ACCENT, 9, 10, 3))
+	theme_button.add_theme_stylebox_override("pressed", _surface(ACCENT, FRAME_EDGE, 5, 10, 3))
 	theme_button.add_theme_color_override("font_pressed_color", ACCENT_TEXT)
 	theme_button.pressed.connect(_toggle_theme)
 	masthead.add_child(theme_button)
@@ -181,9 +185,18 @@ func _build_ui() -> void:
 	masthead.add_child(about_button)
 
 	header_rule = ColorRect.new()
-	header_rule.color = BORDER
+	header_rule.color = Color(X_COLOR, 0.25)
 	header_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shell.add_child(header_rule)
+	var stripe_offset := 0
+	for stripe in [[65, X_COLOR], [23, O_COLOR], [10, ACCENT]]:
+		var swatch := ColorRect.new()
+		swatch.color = stripe[1]
+		swatch.position.x = stripe_offset
+		swatch.size = Vector2(stripe[0], 4)
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		header_rule.add_child(swatch)
+		stripe_offset += stripe[0] + 5
 
 	_build_board()
 	_build_match_controls()
@@ -193,11 +206,12 @@ func _build_ui() -> void:
 
 func _build_board() -> void:
 	board_card = PanelContainer.new()
-	var frame := _surface(PANEL, PANEL, 22)
-	frame.set_content_margin_all(12)
-	frame.shadow_color = Color(SHADOW, 0.22)
-	frame.shadow_offset = Vector2(0, 5)
-	frame.shadow_size = 10
+	var frame := _surface(PANEL, FRAME_EDGE, 8)
+	frame.set_border_width_all(2)
+	frame.set_content_margin_all(11)
+	frame.shadow_color = Color(SHADOW, 0.65)
+	frame.shadow_offset = Vector2(5, 6)
+	frame.shadow_size = 2
 	board_card.add_theme_stylebox_override("panel", frame)
 	shell.add_child(board_card)
 
@@ -228,8 +242,8 @@ func _build_board() -> void:
 	stack.add_child(play_area)
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
 	grid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	play_area.add_child(grid)
 	for i in 9:
@@ -241,7 +255,7 @@ func _build_board() -> void:
 		button.number_color = MUTED
 		button.number_font = body_font
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		button.add_theme_stylebox_override("focus", _focus_style(FOCUS, 9, -3))
+		button.add_theme_stylebox_override("focus", _focus_style(FOCUS, 4, -3))
 		button.pressed.connect(_cell_pressed.bind(i))
 		grid.add_child(button)
 		cells.append(button)
@@ -254,7 +268,7 @@ func _build_board() -> void:
 
 	win_line = WinLine.new()
 	win_line.grid = grid
-	win_line.set_palette(TEXT, ACCENT)
+	win_line.set_palette(SHADOW, ACCENT)
 	win_line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	play_area.add_child(win_line)
 
@@ -296,7 +310,7 @@ func _build_match_controls() -> void:
 	scoreboard.add_child(score_o_card)
 
 	var setup := PanelContainer.new()
-	var setup_style := _surface(CELL, BORDER, 16)
+	var setup_style := _surface(CELL.lerp(X_COLOR, 0.04), BORDER, 6)
 	setup_style.set_content_margin_all(10)
 	setup.add_theme_stylebox_override("panel", setup_style)
 	sidebar.add_child(setup)
@@ -333,7 +347,7 @@ func _build_match_controls() -> void:
 	popup.add_theme_font_size_override("font_size", 17)
 	popup.add_theme_color_override("font_color", TEXT)
 	popup.add_theme_color_override("font_hover_color", ACCENT_TEXT)
-	var popup_style := _surface(CELL, BORDER, 9)
+	var popup_style := _surface(CELL, BORDER, 5)
 	popup_style.set_content_margin_all(8)
 	popup.add_theme_stylebox_override("panel", popup_style)
 	popup.add_theme_stylebox_override("hover", _surface(ACCENT, ACCENT, 5))
@@ -388,7 +402,8 @@ func _layout_ui() -> void:
 	var body_height := board_height if wide else board_height + gap + 235.0
 	var shell_height := title_height + gap + body_height
 	_place(shell, (size - Vector2(width, shell_height)) * 0.5, Vector2(width, shell_height))
-	var title_size := 60 if wide else clampi(int(width / 12), 27, 36)
+	backdrop.set_sheet(shell.get_rect(), wide)
+	var title_size := 66 if wide else clampi(int(width / 12), 27, 36)
 	title_label.add_theme_font_size_override("font_size", title_size)
 	_place(masthead, Vector2.ZERO, Vector2(width, title_height))
 	_place(header_rule, Vector2(0, title_height), Vector2(width, 1))
@@ -461,7 +476,7 @@ func _build_about_overlay() -> void:
 
 func _modal_overlay() -> Control:
 	var overlay := ColorRect.new()
-	overlay.color = Color("14221c")
+	overlay.color = Color("211d37")
 	overlay.color.a = 0.76
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -475,7 +490,11 @@ func _modal_card(overlay: Control) -> PanelContainer:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(center)
 	var card := PanelContainer.new()
-	var style := _surface(CELL, BORDER, 20)
+	var style := _surface(CELL, FRAME_EDGE, 9)
+	style.set_border_width_all(2)
+	style.shadow_color = Color(SHADOW, 0.65)
+	style.shadow_size = 2
+	style.shadow_offset = Vector2(5, 6)
 	style.set_content_margin_all(22)
 	card.add_theme_stylebox_override("panel", style)
 	center.add_child(card)
@@ -486,10 +505,13 @@ func _mode_button(label_text: String, cpu_mode: bool) -> Button:
 	var button := _button(label_text, 14)
 	button.toggle_mode = true
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_stylebox_override("pressed", _surface(PANEL, PANEL, 9, 10, 3))
-	button.add_theme_stylebox_override("hover_pressed", _surface(PANEL.lightened(0.10), PANEL, 9, 10, 3))
-	for state in ["font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, FRAME_TEXT)
+	var selected_ink := X_COLOR if cpu_mode else O_COLOR
+	var pressed := _surface(CELL.lerp(selected_ink, 0.18), selected_ink, 5, 10, 3)
+	pressed.border_width_bottom = 3
+	button.add_theme_stylebox_override("pressed", pressed)
+	var hover_pressed := pressed.duplicate() as StyleBoxFlat
+	hover_pressed.bg_color = CELL.lerp(selected_ink, 0.25)
+	button.add_theme_stylebox_override("hover_pressed", hover_pressed)
 	button.pressed.connect(_set_mode.bind(cpu_mode))
 	return button
 
@@ -531,18 +553,18 @@ func _style_button(button: Button, points: int, primary := false, quiet := false
 	var color := ACCENT_TEXT if primary else TEXT
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(state, color)
-	button.add_theme_color_override("font_focus_color", TEXT)
+	button.add_theme_color_override("font_focus_color", color)
 	button.add_theme_color_override("font_disabled_color", MUTED)
 	var normal_fill := ACCENT if primary else CELL
-	var normal_border := ACCENT if primary else BORDER
+	var normal_border := FRAME_EDGE if primary else BORDER
 	if quiet:
 		normal_fill = Color.TRANSPARENT
 		normal_border = Color.TRANSPARENT
-	button.add_theme_stylebox_override("normal", _surface(normal_fill, normal_border, 9, 10, 3))
-	button.add_theme_stylebox_override("hover", _surface(ACCENT_HOVER if primary else CONTROL_HOVER, BORDER, 9, 10, 3))
-	button.add_theme_stylebox_override("pressed", _surface(ACCENT_HOVER if primary else CONTROL_PRESSED, BORDER, 9, 10, 3))
-	button.add_theme_stylebox_override("disabled", _surface(PAPER, BORDER, 9, 10, 3))
-	button.add_theme_stylebox_override("focus", _focus_style(FOCUS, 9))
+	button.add_theme_stylebox_override("normal", _surface(normal_fill, normal_border, 5, 10, 3))
+	button.add_theme_stylebox_override("hover", _surface(ACCENT_HOVER if primary else CONTROL_HOVER, normal_border, 5, 10, 3))
+	button.add_theme_stylebox_override("pressed", _surface(ACCENT_HOVER if primary else CONTROL_PRESSED, normal_border, 5, 10, 3))
+	button.add_theme_stylebox_override("disabled", _surface(PAPER, BORDER, 5, 10, 3))
+	button.add_theme_stylebox_override("focus", _focus_style(FOCUS, 5))
 
 
 func _score_card(label_text: String, color: Color) -> Array:
@@ -565,9 +587,9 @@ func _score_card(label_text: String, color: Color) -> Array:
 
 
 func _score_card_style(color: Color, active: bool) -> StyleBoxFlat:
-	var fill := CELL.lerp(color, 0.14) if active else CELL
-	var style := _surface(fill, color if active else BORDER, 10, 3, 2)
-	style.border_width_bottom = 3
+	var fill := CELL.lerp(color, 0.18) if active else CELL
+	var style := _surface(fill, color if active else BORDER, 5, 3, 2)
+	style.border_width_bottom = 4 if active else 2
 	style.border_blend = false
 	return style
 
@@ -741,12 +763,15 @@ func _update_ui() -> void:
 		cell.set_mark(board[i], placed_color)
 		var highlighted := i in winning_cells
 		var fill := WIN_COLOR if highlighted else CELL
-		cell.add_theme_stylebox_override("normal", _surface(fill, fill, 9))
+		var edge := FRAME_EDGE if highlighted else BORDER
+		if not dark_mode:
+			edge = fill
+		cell.add_theme_stylebox_override("normal", _surface(fill, edge, 4))
 		var playable: bool = can_place and board[i].is_empty()
 		var hover := CELL_HOVER.lerp(mark_color, 0.10) if playable else fill
-		cell.add_theme_stylebox_override("hover", _surface(hover, hover, 9))
-		cell.add_theme_stylebox_override("pressed", _surface(CONTROL_PRESSED if playable else fill, fill, 9))
-		cell.add_theme_stylebox_override("disabled", _surface(fill, fill, 9))
+		cell.add_theme_stylebox_override("hover", _surface(hover, edge, 4))
+		cell.add_theme_stylebox_override("pressed", _surface(CONTROL_PRESSED if playable else fill, edge, 4))
+		cell.add_theme_stylebox_override("disabled", _surface(fill, edge, 4))
 		cell.disabled = round_transitioning
 		cell.set_preview(turn if playable else "", mark_color, i == last_move and winning_cells.is_empty())
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if playable else Control.CURSOR_ARROW
@@ -762,7 +787,7 @@ func _update_ui() -> void:
 		status_label.text = _turn_message()
 	var neutral := round_transitioning or (game_over and winning_cells.is_empty())
 	var badge_color := FRAME_MUTED if neutral else (FRAME_X if turn == "X" else FRAME_O)
-	var badge_style := _surface(badge_color, badge_color, 7, 3, 2)
+	var badge_style := _surface(badge_color, badge_color, 4, 3, 2)
 	status_badge.add_theme_stylebox_override("panel", badge_style)
 	status_symbol.text = "–" if neutral else turn
 	move_label.text = "" if last_move < 0 or game_over or round_transitioning else "Last move  %d" % (last_move + 1)
@@ -899,45 +924,47 @@ func _browser_preference(query: String) -> bool:
 
 
 func _apply_palette_values() -> void:
-	PANEL = Color("20382f") if not dark_mode else Color("111e1a")
-	FRAME_TEXT = Color("fff4dc")
-	FRAME_MUTED = Color("bbcab9")
-	FRAME_X = Color("ff9a78")
-	FRAME_O = Color("a4dec1")
-	ACCENT_TEXT = Color("20332a")
-	SHADOW = Color("151a16")
+	ACCENT_TEXT = Color("252740")
+	SHADOW = Color("18152c")
+	FRAME_TEXT = Color("fff8e7")
+	FRAME_MUTED = Color("e0e6ff")
+	FRAME_X = Color("bdcdff")
+	FRAME_O = Color("ffb29a")
 	if dark_mode:
-		PAPER = Color("1b2924")
-		CELL = Color("283a33")
-		CELL_HOVER = Color("354c42")
-		X_COLOR = Color("ff9a78")
-		O_COLOR = Color("a4dec1")
-		WIN_COLOR = Color("435349")
-		TEXT = Color("fff3db")
-		MUTED = Color("b7c6b9")
-		ACCENT = Color("e8c981")
-		CONTROL_HOVER = Color("3a5045")
-		CONTROL_PRESSED = Color("4b6357")
-		ACCENT_HOVER = Color("f7dfa1")
-		BORDER = Color("4f675b")
-		FOCUS = Color("f7dfa1")
+		PAPER = Color("252138")
+		PANEL = Color("20254e")
+		CELL = Color("352e4a")
+		CELL_HOVER = Color("44395e")
+		X_COLOR = Color("a4bbff")
+		O_COLOR = Color("ffa388")
+		WIN_COLOR = Color("544154")
+		TEXT = Color("fff3df")
+		MUTED = Color("cbc2d9")
+		ACCENT = Color("ffd378")
+		ACCENT_HOVER = Color("ffe395")
+		CONTROL_HOVER = Color("463959")
+		CONTROL_PRESSED = Color("51446b")
+		BORDER = Color("82789e")
+		FRAME_EDGE = Color("8a9cde")
+		FOCUS = Color("ffd378")
 	else:
-		PAPER = Color("f1ebdc")
-		CELL = Color("fff9eb")
-		CELL_HOVER = Color("f1e5ce")
-		X_COLOR = Color("b84025")
-		O_COLOR = Color("257058")
-		WIN_COLOR = Color("f7e6aa")
-		TEXT = Color("20382f")
-		MUTED = Color("546459")
-		ACCENT = Color("e9bd62")
-		CONTROL_HOVER = Color("efe5ce")
-		CONTROL_PRESSED = Color("e9d9b5")
-		ACCENT_HOVER = Color("f6cf7f")
-		BORDER = Color("c8c5b0")
-		FOCUS = Color("80500b")
+		PAPER = Color("f8edd9")
+		PANEL = Color("2449a5")
+		CELL = Color("fff9ee")
+		CELL_HOVER = Color("f1eaf8")
+		X_COLOR = Color("2048ad")
+		O_COLOR = Color("bd3a24")
+		WIN_COLOR = Color("ffebaa")
+		TEXT = Color("252740")
+		MUTED = Color("5b5670")
+		ACCENT = Color("ffd36b")
+		ACCENT_HOVER = Color("ffe18b")
+		CONTROL_HOVER = Color("efe7f8")
+		CONTROL_PRESSED = Color("e8e5fa")
+		BORDER = Color("9b91a9")
+		FRAME_EDGE = Color("252740")
+		FOCUS = Color("2449a5")
 	RenderingServer.set_default_clear_color(PAPER)
-
 
 func _start_new_round() -> void:
 	if round_transitioning:

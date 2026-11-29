@@ -2,6 +2,7 @@
 config/name="Tic-Tac-Toe"
 config/version="0.3"
 run/main_scene="res://main.tscn"
+run/low_processor_mode=true
 
 [display]
 window/size/viewport_width=400
@@ -14,7 +15,7 @@ window/stretch/aspect="expand"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.945, 0.922, 0.863, 1)
+environment/defaults/default_clear_color=Color(0.973, 0.929, 0.851, 1)
 
 [web]
 export/enable_http_server=true
