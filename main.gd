@@ -27,7 +27,6 @@ var FRAME_X: Color
 var FRAME_O: Color
 var BORDER: Color
 var FOCUS: Color
-const SAVE_PATH := "user://match_scores.cfg"
 const CPU_REPLY_SECONDS := 0.24
 const CPU_LEVELS := ["CASUAL", "TACTICAL", "PERFECT"]
 const WIN_LINES := [
@@ -50,6 +49,7 @@ var compact_header := false
 var motion_preference := "system"
 var last_move := -1
 var winning_cells: Array[int] = []
+var score_save_path := "user://match_scores.cfg"
 var scores := {
 	"cpu": {"x": 0, "o": 0, "draws": 0},
 	"local": {"x": 0, "o": 0, "draws": 0}
@@ -1108,7 +1108,7 @@ func _current_score() -> Dictionary:
 
 func _load_scores() -> void:
 	var config := ConfigFile.new()
-	if config.load(SAVE_PATH) != OK:
+	if config.load(score_save_path) != OK:
 		return
 	for mode in ["cpu", "local"]:
 		for key in ["x", "o", "draws"]:
@@ -1130,4 +1130,4 @@ func _save_scores() -> void:
 	config.set_value("settings", "cpu_level", cpu_level)
 	config.set_value("settings", "theme", theme_preference)
 	config.set_value("settings", "motion", motion_preference)
-	config.save(SAVE_PATH)
+	config.save(score_save_path)

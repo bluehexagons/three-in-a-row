@@ -28,13 +28,9 @@ godot --headless --path . --export-release Web build/tictactoe.html
 ```
 
 Create `build/` manually or with PowerShell's `New-Item -ItemType Directory -Force build`
-on Windows. Generated `build/` and `.godot/` are ignored; preserve source, saved
-games, and useful review captures. Gameplay checks change saved score/preferences
-state, so run them with an isolated test user-data profile. On Linux, for example:
-
-```bash
-XDG_DATA_HOME="$(mktemp -d)" godot --headless --path . --script tests/test_main.gd
-```
+on Windows. Git ignores the generated `build/` and `.godot/` directories.
+Gameplay checks use a temporary score file and leave your saved scores and
+preferences intact.
 
 For an authorized managed HTTPS publication, use the shared
 `basaltwater-godot-web` skill:

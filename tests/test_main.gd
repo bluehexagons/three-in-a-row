@@ -6,6 +6,8 @@ var failures := 0
 func _init() -> void:
 	var scene: PackedScene = load("res://main.tscn")
 	var game = scene.instantiate()
+	var test_save_path := "user://match_scores_test_%d_%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
+	game.score_save_path = test_save_path
 	root.add_child(game)
 	await process_frame
 
@@ -115,6 +117,14 @@ func _init() -> void:
 	assert_equal(game.board.count("O"), 1, "CPU resumes after help closes")
 	game._start_new_round()
 	game._cell_pressed(0)
+	game._toggle_theme()
+	await process_frame
+	assert_equal(game.cells[0].mark, "X", "theme changes keep the player's move during a CPU turn")
+	if not game.cpu_timer.is_stopped():
+		await game.cpu_timer.timeout
+	assert_equal(game.board.count("O"), 1, "CPU still replies after a theme change")
+	game._start_new_round()
+	game._cell_pressed(0)
 	game._start_new_round()
 	await create_timer(game.CPU_REPLY_SECONDS + 0.1).timeout
 	assert_equal(game.board.count(""), 9, "replay cancels the old CPU turn")
@@ -154,8 +164,9 @@ func _init() -> void:
 	game._cell_pressed(4)
 	assert_equal(game.cells[4].reveal, 1.0, "reduced motion places a full mark immediately")
 	var config := ConfigFile.new()
-	config.load(game.SAVE_PATH)
+	config.load(test_save_path)
 	assert_equal(config.get_value("settings", "motion"), "reduced", "reduced motion persists")
+	assert_equal(DirAccess.remove_absolute(test_save_path), OK, "test save file is cleaned up")
 
 	if failures == 0:
 		print("PASS: all gameplay checks")
