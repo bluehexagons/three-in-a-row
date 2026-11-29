@@ -34,9 +34,9 @@ func _init() -> void:
 	await process_frame
 	assert_equal(game.dark_mode, not original_dark_mode, "theme can be changed on screen")
 	assert_equal(
-		game.theme_button.text,
-		"LIGHT MODE" if game.dark_mode else "DARK MODE",
-		"theme toggle names the available mode"
+		game.theme_button.accessibility_name,
+		"Switch to light mode" if game.dark_mode else "Switch to dark mode",
+		"theme toggle names the available mode at every size"
 	)
 	assert_equal(game.backdrop.paper, game.PAPER, "backdrop receives the active theme palette")
 	assert_equal(game.cells[0].underprint, game.SHADOW, "drawn marks receive the active shadow color")
@@ -58,16 +58,12 @@ func _init() -> void:
 	game.board.assign(["X", "", "", "", "", "", "", "", ""])
 	game._update_ui()
 	game._start_new_round()
-	assert_equal(game.round_transitioning, true, "new round starts a board transition")
-	assert_equal(game.board[0], "X", "old board remains visible at transition start")
-	assert_equal(game.status_label.text, "TURNING THE PAGE…", "transition explains the short pause")
-	assert_equal(game.cells[1].disabled, true, "transition locks empty board cells")
-	await game.round_transition_finished
-	assert_equal(game.round_transitioning, false, "new round unlocks after the transition")
-	assert_equal(game.board.has("X"), false, "board clears during the hidden midpoint")
-	assert_equal(game.board_card.scale, Vector2.ONE, "board finishes at its resting scale")
+	assert_equal(game.board.has("X"), false, "new round clears the board immediately")
 	assert_equal(game.status_label.text, "PLAYER X TO MOVE", "local turn prompt reads naturally")
 	game._cell_pressed(0)
+	assert_equal(game.board[0], "X", "new round accepts a move during the animation")
+	await create_timer(0.2).timeout
+	assert_equal(game.board_card.scale, Vector2.ONE, "board finishes at its resting scale")
 	game._cell_pressed(3)
 	game._toggle_theme()
 	await process_frame
@@ -99,7 +95,6 @@ func _init() -> void:
 	game.scores["cpu"]["o"] = 2
 	game._request_score_reset()
 	game.reset_confirm_button.pressed.emit()
-	await game.round_transition_finished
 	assert_equal(game.scores["local"]["x"], 0, "confirmed score reset clears the current mode")
 	assert_equal(game.scores["cpu"]["o"], 2, "confirmed score reset preserves the other mode")
 	assert_equal(game.clear_button.text, "RESET SCORES", "score reset returns to its default label")
@@ -108,6 +103,21 @@ func _init() -> void:
 	game.vs_cpu = true
 	assert_equal(game._win_message("X"), "YOU WIN", "one-player win addresses the player directly")
 	assert_equal(game._win_message("O"), "CPU WINS", "CPU win uses grammatical agreement")
+	game._start_new_round()
+	game._cell_pressed(0)
+	game._cell_pressed(1)
+	assert_equal(game.board.count("X"), 1, "CPU turn accepts only one player mark")
+	game._show_about()
+	await create_timer(game.CPU_REPLY_SECONDS + 0.1).timeout
+	assert_equal(game.board.count("O"), 0, "CPU waits while help is open")
+	game._hide_about()
+	await game.cpu_timer.timeout
+	assert_equal(game.board.count("O"), 1, "CPU resumes after help closes")
+	game._start_new_round()
+	game._cell_pressed(0)
+	game._start_new_round()
+	await create_timer(game.CPU_REPLY_SECONDS + 0.1).timeout
+	assert_equal(game.board.count(""), 9, "replay cancels the old CPU turn")
 	game.vs_cpu = false
 	game.board.assign(["X", "O", "X", "X", "O", "O", "O", "X", "X"])
 	game.game_over = true
@@ -141,7 +151,6 @@ func _init() -> void:
 	game._toggle_motion()
 	assert_equal(game.reduced_motion, true, "reduced motion can be enabled")
 	game._start_new_round()
-	await game.round_transition_finished
 	game._cell_pressed(4)
 	assert_equal(game.cells[4].reveal, 1.0, "reduced motion places a full mark immediately")
 	var config := ConfigFile.new()

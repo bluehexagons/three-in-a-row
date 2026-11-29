@@ -9,6 +9,7 @@ var square_number: int
 var preview := ""
 var preview_color: Color
 var last_played := false
+var pointer_preview := false
 var paper_color: Color
 var impression := 0.0:
 	set(value):
@@ -49,8 +50,17 @@ func set_preview(value: String, color: Color, latest: bool) -> void:
 	queue_redraw()
 
 
+func set_pointer_preview(enabled: bool) -> void:
+	pointer_preview = enabled
+	queue_redraw()
+
+
 func stamp(animate: bool) -> void:
+	if stamp_tween:
+		stamp_tween.kill()
+		stamp_tween = null
 	reveal = 1.0
+	impression = 0.0
 	if not animate:
 		return
 	# Start with visible ink on the same frame as input.
@@ -64,7 +74,7 @@ func stamp(animate: bool) -> void:
 func _draw() -> void:
 	if mark.is_empty():
 		draw_string(number_font, Vector2(10, 20), str(square_number), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, number_color)
-		if not preview.is_empty() and (is_hovered() or has_focus()):
+		if not preview.is_empty() and (is_hovered() if pointer_preview else has_focus()):
 			var held := is_pressed()
 			_draw_mark(preview, Color(preview_color, 0.48 if held else 0.27), 1.0, false, 0.86 if held else 0.94)
 	else:

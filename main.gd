@@ -1,7 +1,5 @@
 extends Control
 
-signal round_transition_finished
-
 const Backdrop := preload("res://backdrop.gd")
 const MarkCell := preload("res://mark_cell.gd")
 const WinLine := preload("res://win_line.gd")
@@ -30,8 +28,7 @@ var FRAME_O: Color
 var BORDER: Color
 var FOCUS: Color
 const SAVE_PATH := "user://match_scores.cfg"
-const ROUND_TURN_OUT_SECONDS := 0.10
-const ROUND_TURN_IN_SECONDS := 0.16
+const CPU_REPLY_SECONDS := 0.24
 const CPU_LEVELS := ["CASUAL", "TACTICAL", "PERFECT"]
 const WIN_LINES := [
 	[0, 1, 2], [3, 4, 5], [6, 7, 8],
@@ -42,15 +39,14 @@ const WIN_LINES := [
 var board: Array[String] = ["", "", "", "", "", "", "", "", ""]
 var turn := "X"
 var game_over := false
-var cpu_thinking := false
-var round_transitioning := false
 var vs_cpu := true
 var cpu_level := 1
-var round_id := 0
 var reset_armed := false
 var dark_mode := false
 var theme_preference := "system"
 var reduced_motion := false
+var pointer_input := false
+var compact_header := false
 var motion_preference := "system"
 var last_move := -1
 var winning_cells: Array[int] = []
@@ -102,8 +98,10 @@ var about_body_label: Label
 var backdrop: Control
 var board_card: PanelContainer
 var win_line: Control
+var cpu_timer := Timer.new()
 var round_transition_tween: Tween
-var round_focus: Control
+var score_tween: Tween
+var animated_score: Label
 var rng := RandomNumberGenerator.new()
 
 
@@ -115,9 +113,21 @@ func _ready() -> void:
 		motion_preference == "system" and _browser_preference("(prefers-reduced-motion: reduce)")
 	)
 	_apply_palette_values()
+	cpu_timer.one_shot = true
+	cpu_timer.timeout.connect(_finish_cpu_turn)
+	add_child(cpu_timer)
 	_build_ui()
 	_update_ui()
 	resized.connect(_layout_ui)
+
+
+func _input(event: InputEvent) -> void:
+	var pointer_event := event is InputEventMouse or event is InputEventScreenTouch
+	if pointer_input == pointer_event or not (pointer_event or event is InputEventKey):
+		return
+	pointer_input = pointer_event
+	for cell in cells:
+		cell.set_pointer_preview(pointer_input)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -171,10 +181,10 @@ func _build_ui() -> void:
 	title_label = title
 
 	theme_button = _button("DARK MODE", 13)
-	theme_button.custom_minimum_size = Vector2(94, 44)
 	theme_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	theme_button.add_theme_stylebox_override("pressed", _surface(ACCENT, FRAME_EDGE, 5, 10, 3))
 	theme_button.add_theme_color_override("font_pressed_color", ACCENT_TEXT)
+	theme_button.draw.connect(_draw_theme_icon)
 	theme_button.pressed.connect(_toggle_theme)
 	masthead.add_child(theme_button)
 	about_button = _button("?", 21)
@@ -254,6 +264,7 @@ func _build_board() -> void:
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.set_underprint(SHADOW)
 		button.paper_color = CELL
+		button.set_pointer_preview(pointer_input)
 		button.number_color = MUTED
 		button.number_font = body_font
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -390,6 +401,8 @@ func _add_shortcut(key: String, action: String) -> void:
 
 func _layout_ui() -> void:
 	var wide := size.x >= 790
+	compact_header = not wide
+	_update_theme_button()
 	var width: float
 	var board_width: float
 	if wide:
@@ -406,7 +419,12 @@ func _layout_ui() -> void:
 	var shell_height := title_height + gap + body_height
 	_place(shell, (size - Vector2(width, shell_height)) * 0.5, Vector2(width, shell_height))
 	backdrop.set_sheet(shell.get_rect(), wide)
-	var title_size := 66 if wide else clampi(int(width / 12), 27, 36)
+	var title_size := 66
+	if compact_header:
+		var title_width := width - theme_button.get_combined_minimum_size().x - about_button.get_combined_minimum_size().x - 20.0
+		var font := title_label.get_theme_font("font")
+		var measured_width := font.get_string_size(title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+		title_size = clampi(floori(40.0 * title_width / measured_width), 27, 40)
 	title_label.add_theme_font_size_override("font_size", title_size)
 	_place(masthead, Vector2.ZERO, Vector2(width, title_height))
 	_place(header_rule, Vector2(0, title_height), Vector2(width, 1))
@@ -426,6 +444,37 @@ func _layout_ui() -> void:
 func _place(control: Control, origin: Vector2, extent: Vector2) -> void:
 	control.position = origin.round()
 	control.size = extent.round()
+
+
+func _update_theme_button() -> void:
+	var next_theme := "Light" if dark_mode else "Dark"
+	theme_button.text = "" if compact_header else "%s MODE" % next_theme.to_upper()
+	theme_button.custom_minimum_size = Vector2(44 if compact_header else 94, 44)
+	theme_button.accessibility_name = "Switch to %s mode" % next_theme.to_lower()
+	theme_button.tooltip_text = "%s (T)" % theme_button.accessibility_name
+	theme_button.queue_redraw()
+
+
+func _draw_theme_icon() -> void:
+	if not compact_header:
+		return
+	var color := ACCENT_TEXT if theme_button.is_pressed() else TEXT
+	var center := theme_button.size * 0.5
+	if dark_mode:
+		theme_button.draw_arc(center, 4.4, 0.0, TAU, 32, color, 1.8, true)
+		for i in 8:
+			var direction := Vector2.from_angle(i * TAU / 8.0)
+			theme_button.draw_line(center + direction * 7.5, center + direction * 10.0, color, 1.6, true)
+		return
+	var moon := PackedVector2Array()
+	for i in 25:
+		var angle := lerpf(1.23, TAU - 1.23, i / 24.0)
+		moon.append(center + Vector2.from_angle(angle - 0.65) * 9.0)
+	for i in range(1, 16):
+		var progress := i / 16.0
+		var point := Vector2(3.0 - sin(PI * progress) * 5.2, lerpf(-8.48, 8.48, progress))
+		moon.append(center + point.rotated(-0.65))
+	theme_button.draw_colored_polygon(moon, color)
 
 
 func _build_about_overlay() -> void:
@@ -621,13 +670,11 @@ func _focus_style(color: Color, radius: int, spread := 2) -> StyleBoxFlat:
 func _cell_pressed(index: int) -> void:
 	if index < 0 or index >= board.size():
 		return
-	if reset_armed or about_overlay.visible or game_over or cpu_thinking or round_transitioning or board[index] != "":
+	if reset_armed or about_overlay.visible or game_over or board[index] != "":
 		return
 	if vs_cpu and turn == "O":
 		return
 	_place_mark(index)
-	if vs_cpu and not game_over and turn == "O":
-		_take_cpu_turn(round_id)
 
 
 func _place_mark(index: int) -> void:
@@ -644,6 +691,8 @@ func _place_mark(index: int) -> void:
 		_save_scores()
 	else:
 		turn = "O" if turn == "X" else "X"
+		if vs_cpu and turn == "O":
+			cpu_timer.start(CPU_REPLY_SECONDS)
 	_update_ui()
 	cells[index].stamp(not reduced_motion)
 	if not winning_cells.is_empty():
@@ -652,14 +701,8 @@ func _place_mark(index: int) -> void:
 		_animate_result()
 
 
-func _take_cpu_turn(expected_round: int) -> void:
-	cpu_thinking = true
-	_update_ui()
-	await get_tree().create_timer(0.38).timeout
-	if expected_round != round_id or game_over or not vs_cpu:
-		return
+func _finish_cpu_turn() -> void:
 	var move := _choose_cpu_move()
-	cpu_thinking = false
 	if move >= 0:
 		_place_mark(move)
 
@@ -720,7 +763,7 @@ func _best_cpu_move() -> int:
 	for i in 9:
 		if board[i] == "":
 			board[i] = "O"
-			var score := _minimax(false, 0)
+			var score := _minimax(false, 0, best_score, 100)
 			board[i] = ""
 			if score > best_score:
 				best_score = score
@@ -728,27 +771,29 @@ func _best_cpu_move() -> int:
 	return best_move
 
 
-func _minimax(is_maximizing: bool, depth: int) -> int:
+func _minimax(is_maximizing: bool, depth: int, alpha: int, beta: int) -> int:
 	if not _winning_line("O").is_empty():
 		return 10 - depth
 	if not _winning_line("X").is_empty():
 		return depth - 10
 	if not board.has(""):
 		return 0
-	if is_maximizing:
-		var best := -100
-		for i in 9:
-			if board[i] == "":
-				board[i] = "O"
-				best = maxi(best, _minimax(false, depth + 1))
-				board[i] = ""
-		return best
-	var best := 100
+	var best := -100 if is_maximizing else 100
+	var mark := "O" if is_maximizing else "X"
 	for i in 9:
-		if board[i] == "":
-			board[i] = "X"
-			best = mini(best, _minimax(true, depth + 1))
-			board[i] = ""
+		if not board[i].is_empty():
+			continue
+		board[i] = mark
+		var score := _minimax(not is_maximizing, depth + 1, alpha, beta)
+		board[i] = ""
+		if is_maximizing:
+			best = maxi(best, score)
+			alpha = maxi(alpha, best)
+		else:
+			best = mini(best, score)
+			beta = mini(beta, best)
+		if alpha >= beta:
+			break
 	return best
 
 
@@ -761,7 +806,8 @@ func _winning_line(mark: String) -> Array[int]:
 
 func _update_ui() -> void:
 	var mark_color := X_COLOR if turn == "X" else O_COLOR
-	var can_place := not (game_over or cpu_thinking or round_transitioning)
+	var cpu_turn := vs_cpu and turn == "O" and not game_over
+	var can_place := not (game_over or cpu_turn)
 	var is_draw := game_over and winning_cells.is_empty()
 	for i in 9:
 		var cell = cells[i]
@@ -779,29 +825,25 @@ func _update_ui() -> void:
 		var playable: bool = can_place and board[i].is_empty()
 		cell.add_theme_stylebox_override("hover", _tile_style(CELL_HOVER.lerp(mark_color, 0.10), mark_color) if playable else tile)
 		cell.add_theme_stylebox_override("pressed", _tile_style(CONTROL_PRESSED, mark_color, 1) if playable else tile)
-		cell.add_theme_stylebox_override("disabled", tile)
-		cell.disabled = round_transitioning
+		cell.number_color = Color(MUTED, 0.56) if game_over else MUTED
 		cell.set_preview(turn if playable else "", mark_color, i == last_move and winning_cells.is_empty())
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if playable else Control.CURSOR_ARROW
 		cell.accessibility_name = "Square %d, %s" % [i + 1, "empty" if board[i].is_empty() else board[i]]
 
-	if round_transitioning:
-		status_label.text = "TURNING THE PAGE…"
-	elif game_over:
+	if game_over:
 		status_label.text = "DRAW — BOARD FULL" if winning_cells.is_empty() else _win_message(turn)
-	elif cpu_thinking:
+	elif cpu_turn:
 		status_label.text = "CPU IS THINKING…"
 	else:
 		status_label.text = _turn_message()
-	var neutral := round_transitioning or is_draw
-	var badge_color := FRAME_MUTED if neutral else (FRAME_X if turn == "X" else FRAME_O)
-	if game_over and not is_draw and not round_transitioning:
+	var badge_color := FRAME_MUTED if is_draw else (FRAME_X if turn == "X" else FRAME_O)
+	if game_over and not is_draw:
 		badge_color = ACCENT
 	var badge_style := _surface(badge_color, badge_color, 4, 3, 2)
 	status_badge.add_theme_stylebox_override("panel", badge_style)
-	status_symbol.text = "=" if is_draw and not round_transitioning else ("–" if neutral else turn)
-	move_label.text = "" if last_move < 0 or game_over or round_transitioning else "Last move  %d" % (last_move + 1)
-	round_button.text = "PLAY AGAIN" if game_over and not round_transitioning else "NEW ROUND"
+	status_symbol.text = "=" if is_draw else turn
+	move_label.text = "" if last_move < 0 or game_over else "Last move  %d" % (last_move + 1)
+	round_button.text = "PLAY AGAIN" if game_over else "NEW ROUND"
 
 	var score: Dictionary = _current_score()
 	score_x_value.text = str(score["x"])
@@ -814,17 +856,10 @@ func _update_ui() -> void:
 	difficulty_button.visible = vs_cpu
 	difficulty_button.select(cpu_level)
 	difficulty_button.text = "CPU · %s" % CPU_LEVELS[cpu_level].capitalize()
-	theme_button.text = "LIGHT MODE" if dark_mode else "DARK MODE"
-	theme_button.tooltip_text = "Switch to %s mode (T)" % ("light" if dark_mode else "dark")
-	score_x_card.add_theme_stylebox_override("panel", _score_card_style(X_COLOR, not neutral and turn == "X"))
-	score_o_card.add_theme_stylebox_override("panel", _score_card_style(O_COLOR, not neutral and turn == "O"))
-	score_draw_card.add_theme_stylebox_override("panel", _score_card_style(MUTED, is_draw and not round_transitioning))
-	round_button.disabled = round_transitioning
-	clear_button.disabled = round_transitioning
-	cpu_button.disabled = round_transitioning
-	local_button.disabled = round_transitioning
-	difficulty_button.disabled = round_transitioning
-	theme_button.disabled = round_transitioning
+	_update_theme_button()
+	score_x_card.add_theme_stylebox_override("panel", _score_card_style(X_COLOR, not is_draw and turn == "X"))
+	score_o_card.add_theme_stylebox_override("panel", _score_card_style(O_COLOR, not is_draw and turn == "O"))
+	score_draw_card.add_theme_stylebox_override("panel", _score_card_style(MUTED, is_draw))
 
 
 func _tile_style(fill: Color, edge: Color, depth := 3) -> StyleBoxFlat:
@@ -835,12 +870,12 @@ func _tile_style(fill: Color, edge: Color, depth := 3) -> StyleBoxFlat:
 
 
 func _animate_result() -> void:
-	var value := score_draw_value if winning_cells.is_empty() else (score_x_value if turn == "X" else score_o_value)
-	value.pivot_offset = value.size * 0.5
-	var tween := value.create_tween()
-	tween.tween_interval(0.14 if winning_cells.is_empty() else 0.32)
-	tween.tween_property(value, "scale", Vector2(1.16, 1.16), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(value, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	animated_score = score_draw_value if winning_cells.is_empty() else (score_x_value if turn == "X" else score_o_value)
+	animated_score.pivot_offset = animated_score.size * 0.5
+	score_tween = animated_score.create_tween()
+	score_tween.tween_interval(0.14 if winning_cells.is_empty() else 0.32)
+	score_tween.tween_property(animated_score, "scale", Vector2(1.16, 1.16), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	score_tween.tween_property(animated_score, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _win_message(mark: String) -> String:
@@ -857,19 +892,19 @@ func _turn_message() -> String:
 
 func _show_about() -> void:
 	about_overlay.show()
+	cpu_timer.paused = true
 	shell.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	about_close_button.grab_focus()
 
 
 func _hide_about() -> void:
 	about_overlay.hide()
+	cpu_timer.paused = false
 	shell.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	about_button.grab_focus()
 
 
 func _set_mode(cpu_mode: bool) -> void:
-	if round_transitioning:
-		return
 	if vs_cpu == cpu_mode:
 		_update_ui()
 		return
@@ -878,7 +913,7 @@ func _set_mode(cpu_mode: bool) -> void:
 
 
 func _cycle_difficulty() -> void:
-	if vs_cpu and not round_transitioning:
+	if vs_cpu:
 		_set_difficulty((cpu_level + 1) % CPU_LEVELS.size())
 
 
@@ -890,6 +925,13 @@ func _set_difficulty(index: int) -> void:
 
 func _toggle_motion() -> void:
 	reduced_motion = not reduced_motion
+	if reduced_motion:
+		_settle_round_effects()
+		for cell in cells:
+			if not cell.mark.is_empty():
+				cell.stamp(false)
+		if not winning_cells.is_empty():
+			win_line.show_win(winning_cells, X_COLOR if turn == "X" else O_COLOR, false)
 	motion_preference = "reduced" if reduced_motion else "full"
 	_save_scores()
 	_update_motion_button()
@@ -900,8 +942,6 @@ func _update_motion_button() -> void:
 
 
 func _toggle_theme() -> void:
-	if round_transitioning:
-		return
 	_set_dark_mode(not dark_mode, true)
 
 
@@ -915,8 +955,10 @@ func _set_dark_mode(enabled: bool, remember_choice: bool) -> void:
 
 
 func _rebuild_ui_for_theme() -> void:
-	var focused_square := cells.find(get_viewport().gui_get_focus_owner())
-	for child in get_children():
+	var focus_targets := cells + [cpu_button, local_button, difficulty_button, round_button, clear_button, about_button, theme_button]
+	var focus_index := focus_targets.find(get_viewport().gui_get_focus_owner())
+	_settle_round_effects()
+	for child in [backdrop, shell, about_overlay, reset_overlay]:
 		child.free()
 	cells.clear()
 	_build_ui()
@@ -926,8 +968,9 @@ func _rebuild_ui_for_theme() -> void:
 			cell.reveal = 1.0
 	if not winning_cells.is_empty():
 		win_line.show_win(winning_cells, X_COLOR if turn == "X" else O_COLOR, false)
-	if focused_square >= 0:
-		cells[focused_square].grab_focus()
+	if focus_index >= 0:
+		focus_targets = cells + [cpu_button, local_button, difficulty_button, round_button, clear_button, about_button, theme_button]
+		focus_targets[focus_index].grab_focus()
 	else:
 		theme_button.grab_focus()
 
@@ -994,49 +1037,38 @@ func _apply_palette_values() -> void:
 	RenderingServer.set_default_clear_color(PAPER)
 
 func _start_new_round() -> void:
-	if round_transitioning:
-		return
 	_disarm_reset()
-	round_id += 1
-	cpu_thinking = false
-	round_transitioning = true
-	round_focus = get_viewport().gui_get_focus_owner()
-	_update_ui()
-	if reduced_motion:
-		_swap_round_sheet()
-		call_deferred("_finish_round_transition")
-		return
-	board_card.pivot_offset = board_card.size * 0.5
-	round_transition_tween = create_tween()
-	round_transition_tween.tween_property(board_card, "modulate:a", 0.35, ROUND_TURN_OUT_SECONDS)
-	round_transition_tween.parallel().tween_property(board_card, "scale", Vector2(0.98, 0.98), ROUND_TURN_OUT_SECONDS)
-	round_transition_tween.tween_callback(_swap_round_sheet)
-	round_transition_tween.tween_property(board_card, "modulate:a", 1.0, ROUND_TURN_IN_SECONDS)
-	round_transition_tween.parallel().tween_property(board_card, "scale", Vector2.ONE, ROUND_TURN_IN_SECONDS)
-	round_transition_tween.tween_callback(_finish_round_transition)
-
-
-func _swap_round_sheet() -> void:
+	cpu_timer.stop()
+	_settle_round_effects()
 	last_move = -1
-	board = ["", "", "", "", "", "", "", "", ""]
+	board.fill("")
 	turn = "X"
 	game_over = false
 	winning_cells.clear()
-	if win_line:
-		win_line.clear_win()
+	win_line.clear_win()
 	_update_ui()
+	if reduced_motion:
+		return
+	board_card.pivot_offset = board_card.size * 0.5
+	board_card.modulate.a = 0.62
+	board_card.scale = Vector2(0.986, 0.986)
+	round_transition_tween = board_card.create_tween().set_parallel()
+	round_transition_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	round_transition_tween.tween_property(board_card, "modulate:a", 1.0, 0.16)
+	round_transition_tween.tween_property(board_card, "scale", Vector2.ONE, 0.16)
 
 
-func _finish_round_transition() -> void:
+func _settle_round_effects() -> void:
+	if round_transition_tween:
+		round_transition_tween.kill()
+		round_transition_tween = null
 	board_card.scale = Vector2.ONE
 	board_card.modulate = Color.WHITE
-	round_transitioning = false
-	round_transition_tween = null
-	_update_ui()
-	if not about_overlay.visible and not get_viewport().gui_get_focus_owner() and is_instance_valid(round_focus) and round_focus.is_visible_in_tree():
-		round_focus.grab_focus()
-	round_focus = null
-	round_transition_finished.emit()
+	if score_tween:
+		score_tween.kill()
+		score_tween = null
+		animated_score.scale = Vector2.ONE
+		animated_score = null
 
 
 func _clear_score() -> void:
@@ -1049,12 +1081,13 @@ func _clear_score() -> void:
 
 
 func _request_score_reset() -> void:
-	if round_transitioning or reset_armed:
+	if reset_armed:
 		return
 	reset_armed = true
 	var mode_name := "VS CPU" if vs_cpu else "Two Players"
 	reset_description.text = "Clear your %s scoreboard and start a fresh round?" % mode_name
 	reset_overlay.show()
+	cpu_timer.paused = true
 	shell.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	reset_cancel_button.grab_focus()
 
@@ -1064,6 +1097,7 @@ func _disarm_reset() -> void:
 		return
 	reset_armed = false
 	reset_overlay.hide()
+	cpu_timer.paused = false
 	shell.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	clear_button.grab_focus()
 
