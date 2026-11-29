@@ -8,6 +8,11 @@ var progress := 0.0:
 	set(value):
 		progress = value
 		queue_redraw()
+var burst := 0.0:
+	set(value):
+		burst = value
+		queue_redraw()
+var winner_ink := Color.WHITE
 
 var active_tween: Tween
 
@@ -23,25 +28,31 @@ func set_palette(foreground: Color, accent: Color) -> void:
 	queue_redraw()
 
 
-func show_win(cells: Array[int], animate := true) -> void:
+func show_win(cells: Array[int], color: Color, animate := true) -> void:
 	if active_tween:
 		active_tween.kill()
 		active_tween = null
 	line_cells = cells.duplicate()
+	winner_ink = color
+	burst = 0.0
 	if not animate:
 		progress = 1.0
 		return
 	progress = 0.0
 	active_tween = create_tween()
-	active_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	active_tween.tween_property(self, "progress", 1.0, 0.34)
+	active_tween.tween_interval(0.10)
+	active_tween.tween_property(self, "progress", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	active_tween.tween_callback(func(): burst = 1.0)
+	active_tween.tween_property(self, "burst", 0.0, 0.48)
 
 
 func clear_win() -> void:
 	if active_tween:
 		active_tween.kill()
+		active_tween = null
 	line_cells.clear()
 	progress = 0.0
+	burst = 0.0
 	queue_redraw()
 
 
@@ -51,18 +62,33 @@ func _draw() -> void:
 	var start := _cell_center(line_cells[0])
 	var finish := _cell_center(line_cells[2])
 	var direction := start.direction_to(finish)
-	var extension := minf(size.x, size.y) * 0.08
+	var extension := minf(size.x, size.y) * 0.09
 	start -= direction * extension
 	finish += direction * extension
 	var animated_finish := start.lerp(finish, progress)
 	var normal := Vector2(-direction.y, direction.x)
-	var offset := normal * 2.0
-	draw_line(start + offset, animated_finish + offset, ink, 7.0, true)
-	draw_line(start, animated_finish, marker, 7.0, true)
-	if progress >= 1.0:
-		var tick := (normal + direction * 0.18) * 8.0
-		draw_line(start - tick, start + tick, ink, 2.5, true)
-		draw_line(finish - tick, finish + tick, ink, 2.5, true)
+	var width := minf(size.x, size.y) * 0.019
+	var offset := normal * width * 0.27
+	draw_line(start + offset, animated_finish + offset, Color(ink, 0.72), width, true)
+	draw_line(start, animated_finish, marker, width, true)
+	draw_circle(start, width * 0.5, marker, true, -1.0, true)
+	draw_circle(animated_finish, width * 0.5, marker, true, -1.0, true)
+	if is_equal_approx(progress, 1.0):
+		var tick := (normal + direction * 0.18) * width * 0.92
+		draw_line(start - tick, start + tick, ink, 2.0, true)
+		draw_line(finish - tick, finish + tick, ink, 2.0, true)
+		if burst > 0.0:
+			_draw_burst(start, -direction, width)
+			_draw_burst(finish, direction, width)
+
+
+func _draw_burst(origin: Vector2, direction: Vector2, width: float) -> void:
+	for i in range(-2, 3):
+		var ray := direction.rotated(i * 0.42)
+		var distance := width * (1.0 + (1.0 - burst) * 2.4)
+		var start := origin + ray * distance
+		var color := marker if i % 2 == 0 else winner_ink
+		draw_line(start, start + ray * width * 0.85 * burst, Color(color, burst), 2.5, true)
 
 
 func _cell_center(index: int) -> Vector2:

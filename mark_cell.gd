@@ -9,22 +9,31 @@ var square_number: int
 var preview := ""
 var preview_color: Color
 var last_played := false
+var paper_color: Color
+var impression := 0.0:
+	set(value):
+		impression = value
+		queue_redraw()
 var reveal := 0.0:
 	set(value):
 		reveal = clampf(value, 0.0, 1.0)
 		queue_redraw()
+var stamp_tween: Tween
 
 
 func _ready() -> void:
-	for hover_signal in [mouse_entered, mouse_exited, focus_entered, focus_exited, resized]:
+	for hover_signal in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up, resized]:
 		hover_signal.connect(queue_redraw)
 
 
 func set_mark(value: String, color: Color) -> void:
 	mark_color = color
 	if mark != value:
+		if stamp_tween:
+			stamp_tween.kill()
 		mark = value
 		reveal = 0.0
+		impression = 0.0
 	queue_redraw()
 
 
@@ -40,28 +49,62 @@ func set_preview(value: String, color: Color, latest: bool) -> void:
 	queue_redraw()
 
 
+func stamp(animate: bool) -> void:
+	reveal = 1.0
+	if not animate:
+		return
+	# Start with visible ink on the same frame as input.
+	reveal = 0.22
+	impression = 1.0
+	stamp_tween = create_tween().set_parallel()
+	stamp_tween.tween_property(self, "reveal", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	stamp_tween.tween_property(self, "impression", 0.0, 0.28)
+
+
 func _draw() -> void:
 	if mark.is_empty():
 		draw_string(number_font, Vector2(10, 20), str(square_number), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, number_color)
 		if not preview.is_empty() and (is_hovered() or has_focus()):
-			_draw_mark(preview, Color(preview_color, 0.30), 1.0)
+			var held := is_pressed()
+			_draw_mark(preview, Color(preview_color, 0.48 if held else 0.27), 1.0, false, 0.86 if held else 0.94)
 	else:
-		_draw_mark(mark, mark_color, reveal, true)
+		var bounce := sin(impression * TAU) * impression * 0.16
+		_draw_mark(mark, mark_color, reveal, true, 1.0 + bounce)
+		if impression > 0.0:
+			_draw_ink_flecks()
 		if last_played:
-			draw_circle(Vector2(size.x - 13, 13), 3.5, mark_color, true, -1.0, true)
+			var dot := Vector2(size.x - 13, 13)
+			draw_circle(dot, 5.0, Color(mark_color, 0.24), false, 1.2, true)
+			draw_circle(dot, 2.4, mark_color, true, -1.0, true)
 
 
-func _draw_mark(symbol: String, color: Color, progress: float, printed := false) -> void:
+func _draw_ink_flecks() -> void:
+	var extent := minf(size.x, size.y)
+	var center := size * 0.5
+	var travel := 1.0 - impression
+	for i in 8:
+		var angle := (i + 0.25) * TAU / 8.0
+		var direction := Vector2.from_angle(angle)
+		var start := center + direction * extent * (0.30 + travel * 0.13)
+		var length := extent * (0.019 + float(i % 3) * 0.008) * impression
+		draw_line(start, start + direction * length, Color(mark_color, impression * 0.7), 2.0, true)
+
+
+func _draw_mark(symbol: String, color: Color, progress: float, printed: bool, zoom: float) -> void:
 	if progress <= 0.0:
 		return
 	var center := size * 0.5
-	var cell_extent := minf(size.x, size.y)
+	var cell_extent := minf(size.x, size.y) * zoom
 	var radius := cell_extent * (0.23 if symbol == "X" else 0.248)
 	var width := cell_extent * 0.084
 	if printed:
 		var offset := Vector2(0.020, 0.024) * cell_extent
-		_draw_glyph(symbol, center + offset, radius, width, Color(underprint, 0.58), progress)
+		_draw_glyph(symbol, center + offset, radius, width, Color(underprint, 0.42), progress)
 	_draw_glyph(symbol, center, radius, width, color, progress)
+	# A narrow registration highlight reads like a second ink pass.
+	if printed:
+		var highlight_offset := Vector2(-0.012, -0.016) * cell_extent
+		_draw_glyph(symbol, center + highlight_offset, radius * 0.94, width * 0.15, Color(paper_color, 0.28), progress)
 
 
 func _draw_glyph(symbol: String, center: Vector2, radius: float, width: float, color: Color, progress: float) -> void:
@@ -83,6 +126,8 @@ func _draw_glyph(symbol: String, center: Vector2, radius: float, width: float, c
 		var point := Vector2.from_angle(angle) * radius * wobble * Vector2(1.04, 0.94)
 		points.append(center + point.rotated(-0.21))
 	draw_polyline(points, color, width, true)
+	if progress < 1.0:
+		draw_circle(points[-1], width * 0.5, color, true, -1.0, true)
 
 
 func _draw_cross_stroke(
@@ -96,3 +141,5 @@ func _draw_cross_stroke(
 		var point := start.bezier_interpolate(Vector2(-0.31, -0.42), Vector2(0.37, 0.45), finish, amount)
 		points.append(center + point * direction * radius)
 	draw_polyline(points, color, width, true)
+	draw_circle(points[0], width * 0.44, color, true, -1.0, true)
+	draw_circle(points[-1], width * 0.44, color, true, -1.0, true)

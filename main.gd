@@ -88,6 +88,7 @@ var x_name_label: Label
 var o_name_label: Label
 var score_x_card: PanelContainer
 var score_o_card: PanelContainer
+var score_draw_card: PanelContainer
 var cpu_button: Button
 var local_button: Button
 var difficulty_button: OptionButton
@@ -252,10 +253,11 @@ func _build_board() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.set_underprint(SHADOW)
+		button.paper_color = CELL
 		button.number_color = MUTED
 		button.number_font = body_font
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		button.add_theme_stylebox_override("focus", _focus_style(FOCUS, 4, -3))
+		button.add_theme_stylebox_override("focus", _focus_style(FOCUS, 5, -4))
 		button.pressed.connect(_cell_pressed.bind(i))
 		grid.add_child(button)
 		cells.append(button)
@@ -301,8 +303,9 @@ func _build_match_controls() -> void:
 	score_x_value = x_card[2]
 	scoreboard.add_child(score_x_card)
 	var draw_card := _score_card("DRAWS", MUTED)
+	score_draw_card = draw_card[0]
 	score_draw_value = draw_card[2]
-	scoreboard.add_child(draw_card[0])
+	scoreboard.add_child(score_draw_card)
 	var o_card := _score_card("CPU · O", O_COLOR)
 	score_o_card = o_card[0]
 	o_name_label = o_card[1]
@@ -642,9 +645,11 @@ func _place_mark(index: int) -> void:
 	else:
 		turn = "O" if turn == "X" else "X"
 	_update_ui()
-	_animate_mark(index)
+	cells[index].stamp(not reduced_motion)
 	if not winning_cells.is_empty():
-		win_line.show_win(winning_cells, not reduced_motion)
+		win_line.show_win(winning_cells, X_COLOR if turn == "X" else O_COLOR, not reduced_motion)
+	if game_over and not reduced_motion:
+		_animate_result()
 
 
 func _take_cpu_turn(expected_round: int) -> void:
@@ -757,21 +762,24 @@ func _winning_line(mark: String) -> Array[int]:
 func _update_ui() -> void:
 	var mark_color := X_COLOR if turn == "X" else O_COLOR
 	var can_place := not (game_over or cpu_thinking or round_transitioning)
+	var is_draw := game_over and winning_cells.is_empty()
 	for i in 9:
 		var cell = cells[i]
 		var placed_color := X_COLOR if board[i] == "X" else O_COLOR
 		cell.set_mark(board[i], placed_color)
 		var highlighted := i in winning_cells
 		var fill := WIN_COLOR if highlighted else CELL
-		var edge := FRAME_EDGE if highlighted else BORDER
-		if not dark_mode:
-			edge = fill
-		cell.add_theme_stylebox_override("normal", _surface(fill, edge, 4))
+		if is_draw or (game_over and not highlighted):
+			fill = CELL.lerp(PAPER, 0.52)
+		elif not board[i].is_empty() and not highlighted:
+			fill = CELL.lerp(placed_color, 0.07)
+		var edge := fill.lerp(placed_color if highlighted else PANEL, 0.22)
+		var tile := _tile_style(fill, edge)
+		cell.add_theme_stylebox_override("normal", tile)
 		var playable: bool = can_place and board[i].is_empty()
-		var hover := CELL_HOVER.lerp(mark_color, 0.10) if playable else fill
-		cell.add_theme_stylebox_override("hover", _surface(hover, edge, 4))
-		cell.add_theme_stylebox_override("pressed", _surface(CONTROL_PRESSED if playable else fill, edge, 4))
-		cell.add_theme_stylebox_override("disabled", _surface(fill, edge, 4))
+		cell.add_theme_stylebox_override("hover", _tile_style(CELL_HOVER.lerp(mark_color, 0.10), mark_color) if playable else tile)
+		cell.add_theme_stylebox_override("pressed", _tile_style(CONTROL_PRESSED, mark_color, 1) if playable else tile)
+		cell.add_theme_stylebox_override("disabled", tile)
 		cell.disabled = round_transitioning
 		cell.set_preview(turn if playable else "", mark_color, i == last_move and winning_cells.is_empty())
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if playable else Control.CURSOR_ARROW
@@ -785,11 +793,13 @@ func _update_ui() -> void:
 		status_label.text = "CPU IS THINKING…"
 	else:
 		status_label.text = _turn_message()
-	var neutral := round_transitioning or (game_over and winning_cells.is_empty())
+	var neutral := round_transitioning or is_draw
 	var badge_color := FRAME_MUTED if neutral else (FRAME_X if turn == "X" else FRAME_O)
+	if game_over and not is_draw and not round_transitioning:
+		badge_color = ACCENT
 	var badge_style := _surface(badge_color, badge_color, 4, 3, 2)
 	status_badge.add_theme_stylebox_override("panel", badge_style)
-	status_symbol.text = "–" if neutral else turn
+	status_symbol.text = "=" if is_draw and not round_transitioning else ("–" if neutral else turn)
 	move_label.text = "" if last_move < 0 or game_over or round_transitioning else "Last move  %d" % (last_move + 1)
 	round_button.text = "PLAY AGAIN" if game_over and not round_transitioning else "NEW ROUND"
 
@@ -808,12 +818,29 @@ func _update_ui() -> void:
 	theme_button.tooltip_text = "Switch to %s mode (T)" % ("light" if dark_mode else "dark")
 	score_x_card.add_theme_stylebox_override("panel", _score_card_style(X_COLOR, not neutral and turn == "X"))
 	score_o_card.add_theme_stylebox_override("panel", _score_card_style(O_COLOR, not neutral and turn == "O"))
+	score_draw_card.add_theme_stylebox_override("panel", _score_card_style(MUTED, is_draw and not round_transitioning))
 	round_button.disabled = round_transitioning
 	clear_button.disabled = round_transitioning
 	cpu_button.disabled = round_transitioning
 	local_button.disabled = round_transitioning
 	difficulty_button.disabled = round_transitioning
 	theme_button.disabled = round_transitioning
+
+
+func _tile_style(fill: Color, edge: Color, depth := 3) -> StyleBoxFlat:
+	var style := _surface(fill, edge, 5)
+	style.border_width_bottom = depth
+	style.border_blend = true
+	return style
+
+
+func _animate_result() -> void:
+	var value := score_draw_value if winning_cells.is_empty() else (score_x_value if turn == "X" else score_o_value)
+	value.pivot_offset = value.size * 0.5
+	var tween := value.create_tween()
+	tween.tween_interval(0.14 if winning_cells.is_empty() else 0.32)
+	tween.tween_property(value, "scale", Vector2(1.16, 1.16), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(value, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _win_message(mark: String) -> String:
@@ -898,7 +925,7 @@ func _rebuild_ui_for_theme() -> void:
 		if cell.mark != "":
 			cell.reveal = 1.0
 	if not winning_cells.is_empty():
-		win_line.show_win(winning_cells, false)
+		win_line.show_win(winning_cells, X_COLOR if turn == "X" else O_COLOR, false)
 	if focused_square >= 0:
 		cells[focused_square].grab_focus()
 	else:
@@ -1070,14 +1097,3 @@ func _save_scores() -> void:
 	config.set_value("settings", "theme", theme_preference)
 	config.set_value("settings", "motion", motion_preference)
 	config.save(SAVE_PATH)
-
-
-func _animate_mark(index: int) -> void:
-	var cell = cells[index]
-	if reduced_motion:
-		cell.reveal = 1.0
-		return
-	cell.reveal = 0.0
-	var tween := create_tween().bind_node(cell)
-	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(cell, "reveal", 1.0, 0.20)
