@@ -1,6 +1,6 @@
 [application]
 config/name="Tic-Tac-Toe"
-config/version="0.4"
+config/version="0.4.1"
 run/main_scene="res://main.tscn"
 run/low_processor_mode=true
 
