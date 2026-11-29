@@ -48,6 +48,7 @@ var pointer_input := false
 var compact_header := false
 var motion_preference := "system"
 var last_move := -1
+var handwriting_seed := randi()
 var winning_cells: Array[int] = []
 var score_save_path := "user://match_scores.cfg"
 var scores := {
@@ -260,6 +261,7 @@ func _build_board() -> void:
 	for i in 9:
 		var button := MarkCell.new()
 		button.square_number = i + 1
+		button.set_handwriting(handwriting_seed + i)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.set_underprint(SHADOW)
@@ -1042,6 +1044,9 @@ func _start_new_round() -> void:
 	_settle_round_effects()
 	last_move = -1
 	board.fill("")
+	handwriting_seed = randi()
+	for i in cells.size():
+		cells[i].set_handwriting(handwriting_seed + i)
 	turn = "X"
 	game_over = false
 	winning_cells.clear()

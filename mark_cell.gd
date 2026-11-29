@@ -11,6 +11,12 @@ var preview_color: Color
 var last_played := false
 var pointer_preview := false
 var paper_color: Color
+var stroke_transform := Transform2D.IDENTITY
+var stroke_weight := 1.0
+var cross_reach := Vector2.ONE
+var cross_bow := Vector2.ZERO
+var ring_phase := 0.0
+var ring_wobble := 0.045
 var impression := 0.0:
 	set(value):
 		impression = value
@@ -52,6 +58,22 @@ func set_preview(value: String, color: Color, latest: bool) -> void:
 
 func set_pointer_preview(enabled: bool) -> void:
 	pointer_preview = enabled
+	queue_redraw()
+
+
+func set_handwriting(seed_value: int) -> void:
+	# Derive the entire shape together so every layer and animation frame agrees.
+	var variation := RandomNumberGenerator.new()
+	variation.seed = seed_value
+	var tilt := variation.randf_range(-0.19, 0.19)
+	var proportions := Vector2(variation.randf_range(0.88, 1.12), variation.randf_range(0.88, 1.12))
+	var slant := variation.randf_range(-0.12, 0.12)
+	stroke_transform = Transform2D(tilt, proportions, slant, Vector2.ZERO)
+	stroke_weight = variation.randf_range(0.86, 1.14)
+	cross_reach = Vector2(variation.randf_range(0.90, 1.10), variation.randf_range(0.90, 1.10))
+	cross_bow = Vector2(variation.randf_range(-0.24, 0.24), variation.randf_range(-0.24, 0.24))
+	ring_phase = variation.randf_range(0.0, TAU)
+	ring_wobble = variation.randf_range(0.026, 0.088)
 	queue_redraw()
 
 
@@ -119,7 +141,7 @@ func _draw_mark(symbol: String, color: Color, progress: float, printed: bool, zo
 	var center := size * 0.5
 	var cell_extent := minf(size.x, size.y) * zoom
 	var radius := cell_extent * (0.23 if symbol == "X" else 0.248)
-	var width := cell_extent * 0.084
+	var width := cell_extent * 0.084 * stroke_weight
 	if printed:
 		var offset := Vector2(0.020, 0.024) * cell_extent
 		_draw_glyph(symbol, center + offset, radius, width, Color(underprint, 0.42), progress)
@@ -134,9 +156,9 @@ func _draw_glyph(symbol: String, center: Vector2, radius: float, width: float, c
 	if symbol == "X":
 		var first := minf(progress * 2.0, 1.0)
 		var second := clampf((progress - 0.42) / 0.58, 0.0, 1.0)
-		_draw_cross_stroke(center, radius, width, color, first, Vector2(1, 1))
+		_draw_cross_stroke(center, radius * cross_reach.x, width, color, first, Vector2(1, 1), cross_bow.x)
 		if second > 0.0:
-			_draw_cross_stroke(center, radius, width, color, second, Vector2(-1, 1))
+			_draw_cross_stroke(center, radius * cross_reach.y, width, color, second, Vector2(-1, 1), cross_bow.y)
 		return
 
 	# A slightly uneven ring gives the two marks the same drawn-by-hand finish.
@@ -145,24 +167,27 @@ func _draw_glyph(symbol: String, center: Vector2, radius: float, width: float, c
 	var steps := maxi(1, ceili(64 * progress))
 	for index in steps + 1:
 		var angle := start + TAU * progress * float(index) / steps
-		var wobble := 1.0 + sin(angle * 3.0 + 0.46) * 0.045
+		var wobble := 1.0 + sin(angle * 3.0 + ring_phase) * ring_wobble
 		var point := Vector2.from_angle(angle) * radius * wobble * Vector2(1.04, 0.94)
-		points.append(center + point.rotated(-0.21))
+		points.append(center + stroke_transform * point.rotated(-0.21))
 	draw_polyline(points, color, width, true)
 	if progress < 1.0:
 		draw_circle(points[-1], width * 0.5, color, true, -1.0, true)
 
 
 func _draw_cross_stroke(
-	center: Vector2, radius: float, width: float, color: Color, progress: float, direction: Vector2
+	center: Vector2, radius: float, width: float, color: Color, progress: float, direction: Vector2, bow: float
 ) -> void:
 	var points := PackedVector2Array()
 	var start := Vector2(-0.98, -1.0)
 	var finish := Vector2(0.96, 0.98)
+	var curve := Vector2(bow, -bow)
+	var first_control := Vector2(-0.31, -0.42) + curve
+	var second_control := Vector2(0.37, 0.45) + curve
 	for index in 13:
 		var amount := progress * float(index) / 12.0
-		var point := start.bezier_interpolate(Vector2(-0.31, -0.42), Vector2(0.37, 0.45), finish, amount)
-		points.append(center + point * direction * radius)
+		var point := start.bezier_interpolate(first_control, second_control, finish, amount)
+		points.append(center + stroke_transform * (point * direction * radius))
 	draw_polyline(points, color, width, true)
 	draw_circle(points[0], width * 0.44, color, true, -1.0, true)
 	draw_circle(points[-1], width * 0.44, color, true, -1.0, true)
