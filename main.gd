@@ -698,7 +698,7 @@ func _place_mark(index: int) -> void:
 	_update_ui()
 	cells[index].stamp(not reduced_motion)
 	if not winning_cells.is_empty():
-		win_line.show_win(winning_cells, X_COLOR if turn == "X" else O_COLOR, not reduced_motion)
+		win_line.show_win(winning_cells, turn, X_COLOR if turn == "X" else O_COLOR, not reduced_motion)
 	if game_over and not reduced_motion:
 		_animate_result()
 
@@ -933,7 +933,7 @@ func _toggle_motion() -> void:
 			if not cell.mark.is_empty():
 				cell.stamp(false)
 		if not winning_cells.is_empty():
-			win_line.show_win(winning_cells, X_COLOR if turn == "X" else O_COLOR, false)
+			win_line.show_win(winning_cells, turn, X_COLOR if turn == "X" else O_COLOR, false)
 	motion_preference = "reduced" if reduced_motion else "full"
 	_save_scores()
 	_update_motion_button()
@@ -969,7 +969,7 @@ func _rebuild_ui_for_theme() -> void:
 		if cell.mark != "":
 			cell.reveal = 1.0
 	if not winning_cells.is_empty():
-		win_line.show_win(winning_cells, X_COLOR if turn == "X" else O_COLOR, false)
+		win_line.show_win(winning_cells, turn, X_COLOR if turn == "X" else O_COLOR, false)
 	if focus_index >= 0:
 		focus_targets = cells + [cpu_button, local_button, difficulty_button, round_button, clear_button, about_button, theme_button]
 		focus_targets[focus_index].grab_focus()

@@ -13,6 +13,7 @@ var burst := 0.0:
 		burst = value
 		queue_redraw()
 var winner_ink := Color.WHITE
+var winner_mark := ""
 
 var active_tween: Tween
 
@@ -28,11 +29,12 @@ func set_palette(foreground: Color, accent: Color) -> void:
 	queue_redraw()
 
 
-func show_win(cells: Array[int], color: Color, animate := true) -> void:
+func show_win(cells: Array[int], mark: String, color: Color, animate := true) -> void:
 	if active_tween:
 		active_tween.kill()
 		active_tween = null
 	line_cells = cells.duplicate()
+	winner_mark = mark
 	winner_ink = color
 	burst = 0.0
 	if not animate:
@@ -88,7 +90,10 @@ func _draw_burst(origin: Vector2, direction: Vector2, width: float) -> void:
 		var distance := width * (1.0 + (1.0 - burst) * 2.4)
 		var start := origin + ray * distance
 		var color := marker if i % 2 == 0 else winner_ink
-		draw_line(start, start + ray * width * 0.85 * burst, Color(color, burst), 2.5, true)
+		if winner_mark == "O":
+			draw_circle(start, width * (0.18 + burst * 0.22), Color(color, burst), false, 1.6, true)
+		else:
+			draw_line(start, start + ray * width * 0.85 * burst, Color(color, burst), 2.5, true)
 
 
 func _cell_center(index: int) -> Vector2:
