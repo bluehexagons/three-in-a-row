@@ -119,11 +119,11 @@ func _init() -> void:
 	await create_timer(game.CPU_REPLY_SECONDS + 0.1).timeout
 	assert_equal(game.board.count(""), 9, "replay cancels the old CPU turn")
 	game.vs_cpu = false
-	game.board.assign(["X", "O", "X", "X", "O", "O", "O", "X", "X"])
-	game.game_over = true
-	game.winning_cells.clear()
-	game._update_ui()
+	for move in [0, 1, 2, 4, 3, 5, 7, 6, 8]:
+		game._cell_pressed(move)
 	assert_equal(game.status_label.text, "DRAW — BOARD FULL", "draw message explains the result")
+	assert_equal(game.scores["local"]["draws"], 1, "full board increments the draw score")
+	assert_equal(game.cells[8].last_played, false, "finished board clears the last-move indicator")
 	assert_equal(game.about_overlay.visible, false, "about screen starts closed")
 	game._show_about()
 	assert_equal(game.about_overlay.visible, true, "about button opens the credits screen")

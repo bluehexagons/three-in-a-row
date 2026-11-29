@@ -826,7 +826,7 @@ func _update_ui() -> void:
 		cell.add_theme_stylebox_override("hover", _tile_style(CELL_HOVER.lerp(mark_color, 0.10), mark_color) if playable else tile)
 		cell.add_theme_stylebox_override("pressed", _tile_style(CONTROL_PRESSED, mark_color, 1) if playable else tile)
 		cell.number_color = Color(MUTED, 0.56) if game_over else MUTED
-		cell.set_preview(turn if playable else "", mark_color, i == last_move and winning_cells.is_empty())
+		cell.set_preview(turn if playable else "", mark_color, i == last_move and not game_over)
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if playable else Control.CURSOR_ARROW
 		cell.accessibility_name = "Square %d, %s" % [i + 1, "empty" if board[i].is_empty() else board[i]]
 
