@@ -1,5 +1,7 @@
 extends Control
 
+const MarkCell := preload("res://mark_cell.gd")
+
 var grid: GridContainer
 var line_cells: Array[int] = []
 var ink := Color("18152c")
@@ -80,13 +82,14 @@ func _draw() -> void:
 		draw_line(start - tick, start + tick, ink, 2.0, true)
 		draw_line(finish - tick, finish + tick, ink, 2.0, true)
 		if burst > 0.0:
-			_draw_burst(start, -direction, width)
-			_draw_burst(finish, direction, width)
+			_draw_burst(start, -direction, width, line_cells[0])
+			_draw_burst(finish, direction, width, line_cells[2])
 
 
-func _draw_burst(origin: Vector2, direction: Vector2, width: float) -> void:
+func _draw_burst(origin: Vector2, direction: Vector2, width: float, cell_index: int) -> void:
+	var cell := grid.get_child(cell_index) as MarkCell
 	for i in range(-2, 3):
-		var ray := direction.rotated(i * 0.42)
+		var ray := cell.win_burst_vector(direction.rotated(i * 0.42))
 		var distance := width * (1.0 + (1.0 - burst) * 2.4)
 		var start := origin + ray * distance
 		var color := marker if i % 2 == 0 else winner_ink

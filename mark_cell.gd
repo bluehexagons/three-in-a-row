@@ -1,6 +1,8 @@
 extends Button
 
 const RING_START_ANGLE := -PI / 2.0
+const CROSS_RADIUS := 0.23
+const RING_RADIUS := 0.248
 
 var mark := ""
 var mark_color := Color.WHITE
@@ -103,11 +105,12 @@ func _draw() -> void:
 			_draw_preview()
 	else:
 		var bounce := sin(impression * TAU) * impression * (0.20 if mark == "X" else 0.11)
+		var zoom := 1.0 + bounce
 		if impression > 0.0 and mark == "O":
-			_draw_ring_ripple()
-		_draw_mark(mark, mark_color, reveal, true, 1.0 + bounce)
+			_draw_ring_ripple(zoom)
+		_draw_mark(mark, mark_color, reveal, true, zoom)
 		if impression > 0.0 and mark == "X":
-			_draw_cross_flicks()
+			_draw_cross_flicks(zoom)
 		if last_played:
 			var dot := Vector2(size.x - 13, 13)
 			draw_circle(dot, 5.0, Color(mark_color, 0.24), false, 1.2, true)
@@ -128,43 +131,60 @@ func _draw_preview() -> void:
 	_draw_mark(preview, ink, 1.0, false, 0.86 if held else 0.94)
 
 
-func _draw_cross_flicks() -> void:
+func _draw_cross_flicks(zoom: float) -> void:
 	var extent := minf(size.x, size.y)
 	var center := size * 0.5
 	for i in 4:
-		# The second pair comes off the second stroke.
-		var delay := 0.02 if i % 2 == 0 else 0.25
-		var travel := clampf((1.0 - impression - delay) / 0.72, 0.0, 1.0)
+		var stroke := i % 2
+		var end := 0.0 if i < 2 else 1.0
+		# Stagger the flicks so the tip of each stroke releases its ink last.
+		var delay := 0.02 + stroke * 0.23 + end * (0.14 + stroke * 0.06)
+		var travel := clampf((1.0 - impression - delay) / (1.0 - delay), 0.0, 1.0)
 		var strength := smoothstep(0.0, 0.16, travel) * (1.0 - travel)
 		if strength <= 0.0:
 			continue
-		var axis := Vector2.from_angle(PI * (0.25 + i * 0.5))
-		var direction := (stroke_transform * axis).normalized()
+		var endpoint := _cross_point(stroke, end)
+		var inside := _cross_point(stroke, lerpf(0.06, 0.94, end))
+		var direction := inside.direction_to(endpoint)
 		var normal := direction.orthogonal()
-		var start := center + (direction * (0.34 + travel * 0.080) + normal * 0.048) * extent
-		var tip := start + direction * extent * 0.085 * (1.0 - travel)
+		var cap := center + endpoint * extent * CROSS_RADIUS * zoom
+		var start := cap + (direction * (0.040 + travel * 0.064) + normal * 0.016) * extent
+		var tip := start + direction * extent * 0.069 * (1.0 - travel)
 		var flick_width := extent * (0.008 + 0.016 * strength)
 		draw_line(start, tip, Color(mark_color, strength), flick_width, true)
 		var fleck := start - normal * extent * 0.043 + direction * extent * 0.020
 		draw_line(fleck, fleck + direction * extent * 0.030, Color(mark_color, strength * 0.68), flick_width * 0.52, true)
 
 
-func _draw_ring_ripple() -> void:
+func _draw_ring_ripple(zoom: float) -> void:
 	var extent := minf(size.x, size.y)
 	var center := size * 0.5
 	var age := 1.0 - impression
-	var radius := extent * (0.31 + age * 0.073)
-	var head := RING_START_ANGLE + TAU * (reveal + age * 0.18)
+	var radius := extent * RING_RADIUS * zoom
+	var gap := extent * (0.052 + age * 0.059)
+	var drift := smoothstep(0.50, 1.0, age) * 0.20
+	var head := RING_START_ANGLE + TAU * (reveal + drift)
 	var strength := smoothstep(0.0, 0.14, age) * impression
 	for trail in 2:
 		var arc := PackedVector2Array()
 		var sweep := 1.10 if trail == 0 else 0.52
 		var angle := head - trail * PI
 		for i in 15:
-			arc.append(center + _ring_point(angle - sweep * (1.0 - i / 14.0)) * radius)
+			arc.append(center + _ring_ripple_point(angle - sweep * (1.0 - i / 14.0), radius, gap))
 		draw_polyline(arc, Color(mark_color, strength * 0.68), extent * 0.018, true)
-		var droplet := center + _ring_point(angle + 0.17) * radius
+		var droplet := center + _ring_ripple_point(angle + 0.17, radius, gap)
 		draw_circle(droplet, extent * 0.018 * strength, Color(mark_color, strength), true, -1.0, true)
+
+
+func _ring_ripple_point(angle: float, radius: float, gap: float) -> Vector2:
+	var tangent := _ring_point(angle - 0.02).direction_to(_ring_point(angle + 0.02))
+	return _ring_point(angle) * radius + tangent.orthogonal() * gap
+
+
+func win_burst_vector(direction: Vector2) -> Vector2:
+	if mark == "O":
+		return _ring_point(direction.angle())
+	return stroke_transform * direction
 
 
 func _draw_mark(symbol: String, color: Color, progress: float, printed: bool, zoom: float) -> void:
@@ -172,7 +192,7 @@ func _draw_mark(symbol: String, color: Color, progress: float, printed: bool, zo
 		return
 	var center := size * 0.5
 	var cell_extent := minf(size.x, size.y) * zoom
-	var radius := cell_extent * (0.23 if symbol == "X" else 0.248)
+	var radius := cell_extent * (CROSS_RADIUS if symbol == "X" else RING_RADIUS)
 	var width := cell_extent * 0.084 * stroke_weight
 	if printed:
 		var offset := Vector2(0.020, 0.024) * cell_extent
@@ -188,9 +208,9 @@ func _draw_glyph(symbol: String, center: Vector2, radius: float, width: float, c
 	if symbol == "X":
 		var first := minf(progress * 2.0, 1.0)
 		var second := clampf((progress - 0.42) / 0.58, 0.0, 1.0)
-		_draw_cross_stroke(center, radius * cross_reach.x, width, color, first, Vector2(1, 1), cross_bow.x)
+		_draw_cross_stroke(center, radius, width, color, first, 0)
 		if second > 0.0:
-			_draw_cross_stroke(center, radius * cross_reach.y, width, color, second, Vector2(-1, 1), cross_bow.y)
+			_draw_cross_stroke(center, radius, width, color, second, 1)
 		return
 
 	# A slightly uneven ring gives the two marks the same drawn-by-hand finish.
@@ -210,19 +230,23 @@ func _ring_point(angle: float) -> Vector2:
 	return stroke_transform * point.rotated(-0.21)
 
 
-func _draw_cross_stroke(
-	center: Vector2, radius: float, width: float, color: Color, progress: float, direction: Vector2, bow: float
-) -> void:
-	var points := PackedVector2Array()
+func _cross_point(stroke: int, progress: float) -> Vector2:
 	var start := Vector2(-0.98, -1.0)
 	var finish := Vector2(0.96, 0.98)
+	var bow := cross_bow[stroke]
 	var curve := Vector2(bow, -bow)
 	var first_control := Vector2(-0.31, -0.42) + curve
 	var second_control := Vector2(0.37, 0.45) + curve
+	var point := start.bezier_interpolate(first_control, second_control, finish, progress)
+	var direction := Vector2(1.0 if stroke == 0 else -1.0, 1.0)
+	return stroke_transform * (point * direction * cross_reach[stroke])
+
+
+func _draw_cross_stroke(center: Vector2, radius: float, width: float, color: Color, progress: float, stroke: int) -> void:
+	var points := PackedVector2Array()
 	for index in 13:
 		var amount := progress * float(index) / 12.0
-		var point := start.bezier_interpolate(first_control, second_control, finish, amount)
-		points.append(center + stroke_transform * (point * direction * radius))
+		points.append(center + _cross_point(stroke, amount) * radius)
 	draw_polyline(points, color, width, true)
 	draw_circle(points[0], width * 0.44, color, true, -1.0, true)
 	draw_circle(points[-1], width * 0.44, color, true, -1.0, true)
