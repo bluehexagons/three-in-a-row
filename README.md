@@ -2,7 +2,7 @@
 
 A compact, print-inspired Godot 4 tic-tac-toe game for the web. Choose a casual, tactical, or perfect CPU opponent, or share the board with a second local player. Each mode keeps its own scoreboard between sessions.
 
-This game was developed to test infra-tools agentic VMs and Godot web development.
+This game was developed to test Basaltwater agent VMs and Godot web development.
 
 ## Play locally
 

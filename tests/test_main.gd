@@ -57,6 +57,7 @@ func _init() -> void:
 	await process_frame
 
 	game.vs_cpu = false
+	game.reduced_motion = false
 	game.board.assign(["X", "", "", "", "", "", "", "", ""])
 	game._update_ui()
 	game._start_new_round()
@@ -64,7 +65,7 @@ func _init() -> void:
 	assert_equal(game.status_label.text, "PLAYER X TO MOVE", "local turn prompt reads naturally")
 	game._cell_pressed(0)
 	assert_equal(game.board[0], "X", "new round accepts a move during the animation")
-	await create_timer(0.2).timeout
+	await game.round_transition_tween.finished
 	assert_equal(game.board_card.scale, Vector2.ONE, "board finishes at its resting scale")
 	game._cell_pressed(3)
 	game._toggle_theme()
